@@ -51,11 +51,11 @@ internal static class AsyncImportMode
             Console.WriteLine($"Дані відхилено: {ex.Message}");
             return 1;
         }
-       catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-{
-    Console.WriteLine($"Файл не знайдено: {Path.GetFullPath(path)}");
-    return 1;
-}
+        catch (FileNotFoundException)
+        {
+            Console.WriteLine($"Файл не знайдено: {Path.GetFullPath(path)}");
+            return 1;
+        }
         finally
         {
             progress.Finish();

@@ -1,0 +1,31 @@
+@host = http://localhost:5080
+
+### Створити замовлення
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{"customerId":"CU-100","lines":[{"productId":"P-001","name":"Цемент М400 25кг","price":185.5,"quantity":4}]}
+
+### Список (сторінка 1, по 5)
+GET {{host}}/api/orders?page=1&pageSize=5
+
+### Отримати за id (підставте id з POST)
+GET {{host}}/api/orders/ORD-REPLACE_ME
+
+### Замінити чернетку
+PUT {{host}}/api/orders/ORD-REPLACE_ME
+Content-Type: application/json
+
+{"customerId":"CU-100","lines":[{"productId":"P-002","name":"Пісок","price":420,"quantity":2}]}
+
+### Видалити
+DELETE {{host}}/api/orders/ORD-REPLACE_ME
+
+### Після DELETE: очікується 404
+GET {{host}}/api/orders/ORD-REPLACE_ME
+
+### Некоректний запит: очікується 400 з переліком полів
+POST {{host}}/api/orders
+Content-Type: application/json
+
+{"customerId":"","lines":[]}

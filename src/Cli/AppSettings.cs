@@ -10,7 +10,7 @@ namespace Cli;
 // Простішій змінній CROSSAPP_DATA_PATH віддається перевага над розділом Storage.
 internal static class AppSettings
 {
-    private static readonly Dictionary<string, string> DataPathSwitches = new() // 2 додаткове
+    private static readonly Dictionary<string, string> DataPathSwitches = new()
     {
         ["--data-path"] = "Storage:DataPath"
     };
@@ -59,7 +59,7 @@ internal static class AppSettings
             FileName = bound.Storage.FileName
         };
 
-        if (string.IsNullOrWhiteSpace(storage.DataPath)) //додаткове 1
+        if (string.IsNullOrWhiteSpace(storage.DataPath))
             return "DataPath порожній. Задайте Storage:DataPath у appsettings.json або --data-path=...";
 
         if (!storage.FileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))

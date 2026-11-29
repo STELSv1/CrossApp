@@ -3,9 +3,7 @@ using Core.Domain;
 
 namespace Core.Storage;
 
-// Додаткове завдання 1: декоратор. Той самий контракт IOrderStore, нова поведінка —
-// кеш читання поверх будь-якого іншого сховища, переданого в конструкторі.
-// Сервіс не знає, що кеш існує: він отримує IOrderStore.
+// Декоратор кешу читання поверх будь-якого IOrderStore (додаткове завдання лаби 5).
 public sealed class CachingOrderStore(IOrderStore inner) : IOrderStore
 {
     private readonly IOrderStore _inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -37,9 +35,16 @@ public sealed class CachingOrderStore(IOrderStore inner) : IOrderStore
         Remember(order);
     }
 
+    public bool Remove(string id)
+    {
+        bool removed = _inner.Remove(id);
+        _byId.Remove(id);
+        _all = null;
+        return removed;
+    }
+
     public IReadOnlyList<Order> Where(Func<Order, bool> predicate) => _inner.Where(predicate);
 
-    // Після будь-якої зміни скидаємо кеш списку, щоб не віддати застарілі дані.
     private void Remember(Order order)
     {
         _byId[order.Id] = order;

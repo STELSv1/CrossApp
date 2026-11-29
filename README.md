@@ -151,3 +151,35 @@ Ctrl+C під час імпорту також дає «Імпорт скасо�
 dotnet test
 ```
 Тести: `tests/Core.Tests/`. Сховище в тестах — `InMemoryOrderStore`; один тест працює з тимчасовим файлом і видаляє його у `finally`.
+
+## HTTP API (лабораторна 10)
+
+Проєкт `src/Api` (Minimal API) використовує той самий `Core`, що й `Cli`. Порт зафіксовано: **http://localhost:5080** (`Properties/launchSettings.json`).
+
+Запуск:
+```
+dotnet run --project src/Api -f net10.0 --urls http://localhost:5080
+```
+Документація (лише Development):
+- OpenAPI: http://localhost:5080/openapi/v1.json
+- Scalar UI: http://localhost:5080/scalar/v1
+
+| Метод | Шлях | Тіло | Коди відповідей |
+|---|---|---|---|
+| GET | `/api/orders?page=1&pageSize=20` | — | 200, 400 (некоректна пагінація) |
+| GET | `/api/orders/{id}` | — | 200, 404 |
+| POST | `/api/orders` | `SaveOrderRequest` | 201 (Location), 400 (поля) |
+| PUT | `/api/orders/{id}` | `SaveOrderRequest` | 200, 400, 404, 409 (замовлення підтверджене) |
+| DELETE | `/api/orders/{id}` | — | 204, 404 |
+| GET | `/health` | — | 200 |
+
+Приклади curl (Windows: використовуйте `curl.exe`):
+```
+curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" -d "{\"customerId\":\"CU-100\",\"lines\":[{\"productId\":\"P-001\",\"name\":\"Цемент\",\"price\":185.5,\"quantity\":4}]}"
+curl -i http://localhost:5080/api/orders/ORD-XXXXXXXX
+curl -i -X DELETE http://localhost:5080/api/orders/ORD-XXXXXXXX
+curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/json" -d "{\"customerId\":\"\",\"lines\":[]}"
+```
+Повний цикл ручно — `src/Api/Api.http` (розширення REST Client у VS Code або Rider).
+
+Тести: `dotnet test tests/Api.Tests` (інтеграційні, через WebApplicationFactory).
