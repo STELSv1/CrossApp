@@ -1,8 +1,9 @@
 namespace Api.Contracts;
 
+// Спільні DTO контракту HTTP: їх використовують Api (сервер) і Web (клієнт).
+// Доменна сутність Order сюди не потрапляє.
 public sealed record OrderLineRequest(string ProductId, string Name, decimal Price, int Quantity);
 
-// Вхідний DTO з валідацією. Порушення повертаються як словник: поле -> перелік повідомлень.
 public sealed record SaveOrderRequest(string CustomerId, IReadOnlyList<OrderLineRequest>? Lines)
 {
     public bool TryValidate(out Dictionary<string, string[]> errors)

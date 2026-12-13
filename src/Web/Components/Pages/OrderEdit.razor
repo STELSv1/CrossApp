@@ -1,0 +1,173 @@
+@page "/orders/new"
+@page "/orders/{Id}"
+@rendermode InteractiveServer
+@inject OrdersApiClient Api
+@inject NavigationManager Nav
+@implements IDisposable
+
+<h1>@(Id is null ? "Нове замовлення" : $"Редагування {Id}")</h1>
+
+@if (loadError is not null)
+{
+    <div class="alert alert-danger">@loadError</div>
+    <a href="/orders">До списку</a>
+}
+else if (form is null)
+{
+    <p><em>Завантаження…</em></p>
+}
+else
+{
+    <EditForm Model="form" OnValidSubmit="SaveAsync" FormName="order">
+        <DataAnnotationsValidator />
+        <ValidationSummary class="text-danger" />
+
+        <div class="mb-3">
+            <label class="form-label">Клієнт</label>
+            <InputText class="form-control" @bind-Value="form.CustomerId" />
+            <ValidationMessage For="() => form.CustomerId" />
+        </div>
+
+        <h5>Рядки замовлення</h5>
+        @for (int i = 0; i < form.Lines.Count; i++)
+        {
+            OrderForm.LineForm line = form.Lines[i];
+            <div class="row g-2 mb-2">
+                <div class="col">
+                    <InputText class="form-control" placeholder="Товар (id)" @bind-Value="line.ProductId" />
+                    <ValidationMessage For="() => line.ProductId" />
+                </div>
+                <div class="col">
+                    <InputText class="form-control" placeholder="Назва" @bind-Value="line.Name" />
+                    <ValidationMessage For="() => line.Name" />
+                </div>
+                <div class="col">
+                    <InputNumber class="form-control" placeholder="Ціна" @bind-Value="line.Price" />
+                    <ValidationMessage For="() => line.Price" />
+                </div>
+                <div class="col">
+                    <InputNumber class="form-control" placeholder="Кількість" @bind-Value="line.Quantity" />
+                    <ValidationMessage For="() => line.Quantity" />
+                </div>
+                <div class="col-auto">
+                    <button type="button" class="btn btn-outline-danger" @onclick="() => RemoveLine(line)">×</button>
+                </div>
+            </div>
+        }
+        <button type="button" class="btn btn-outline-secondary mb-3" @onclick="AddLine">Додати рядок</button>
+
+        @if (message is not null)
+        {
+            <div class="alert alert-warning">
+                <div>@message</div>
+                @if (serverErrors.Count > 0)
+                {
+                    <ul class="mb-0">
+                        @foreach (string e in serverErrors)
+                        {
+                            <li>@e</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+
+        <button type="submit" class="btn btn-primary" disabled="@saving">Зберегти</button>
+        <a href="/orders" class="btn btn-link">Назад</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public string? Id { get; set; }
+
+    private OrderForm? form;
+    private string? loadError;
+    private string? message;
+    private List<string> serverErrors = [];
+    private bool saving;
+    private readonly CancellationTokenSource cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Id is null)
+        {
+            form = new OrderForm();
+            return;
+        }
+
+        try
+        {
+            OrderDto? existing = await Api.GetAsync(Id, cts.Token);
+            if (existing is null)
+            {
+                loadError = "Замовлення не знайдено.";
+                return;
+            }
+            if (existing.Status != "Draft")
+            {
+                loadError = "Підтверджене замовлення не можна редагувати.";
+                return;
+            }
+
+            form = new OrderForm
+            {
+                CustomerId = existing.CustomerId,
+                Lines = existing.Lines.Select(l => new OrderForm.LineForm
+                {
+                    ProductId = l.ProductId,
+                    Name = l.Name,
+                    Price = l.Price,
+                    Quantity = l.Quantity
+                }).ToList()
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            // Користувач пішов зі сторінки до завершення запиту.
+        }
+        catch (HttpRequestException)
+        {
+            loadError = "Api недоступний (порт 5080).";
+        }
+    }
+
+    private void AddLine() => form!.Lines.Add(new OrderForm.LineForm());
+
+    private void RemoveLine(OrderForm.LineForm line) => form!.Lines.Remove(line);
+
+    private async Task SaveAsync()
+    {
+        if (form is null)
+            return;
+
+        saving = true;
+        message = null;
+        serverErrors = [];
+
+        var request = new SaveOrderRequest(
+            form.CustomerId,
+            form.Lines.Select(l => new OrderLineRequest(l.ProductId, l.Name, l.Price, l.Quantity)).ToList());
+
+        ApiResult result = Id is null
+            ? await Api.CreateAsync(request)
+            : await Api.UpdateAsync(Id, request);
+
+        saving = false;
+        if (result.Ok)
+        {
+            Nav.NavigateTo("/orders");
+            return;
+        }
+
+        // Помилки полів від сервера показуємо списком; загальне повідомлення — окремо.
+        message = result.Message;
+        if (result.Errors is not null)
+            serverErrors = result.Errors.SelectMany(kv => kv.Value.Select(m => $"{kv.Key}: {m}")).ToList();
+    }
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        cts.Dispose();
+    }
+}

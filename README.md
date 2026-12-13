@@ -203,3 +203,55 @@ dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
 
 Скинути БД: видалити `src\Api\data\app.db` і виконати `dotnet ef database update ...` знову.
 У Development при старті API застосовує міграції і заповнює порожню БД демонстраційними замовленнями.
+
+## Blazor-клієнт Web (лабораторна 12)
+
+Проєкти: `Web` (Blazor Web App, InteractiveServer) і `Contracts` (спільні DTO). `Web` НЕ посилається на `Infrastructure` і не містить рядка підключення до БД.
+Потрібні два процеси:
+
+```
+dotnet run --project src/Api -f net10.0 --urls http://localhost:5080    # Термінал 1: Api
+dotnet run --project src/Web -f net10.0 --urls http://localhost:5090    # Термінал 2: Web
+```
+- Список: http://localhost:5090/orders
+- Нове замовлення: http://localhost:5090/orders/new
+- Api/Scalar: http://localhost:5080/scalar/v1
+
+Ключі конфігурації:
+| Ключ | Проєкт | Значення | Призначення |
+|---|---|---|---|
+| `Api:BaseUrl` | Web (`appsettings.json`) | `http://localhost:5080` | базова адреса Api |
+| `Cors:WebOrigin` | Api (`appsettings.json`) | `http://localhost:5090` | origin для CORS (для WebAssembly) |
+
+Пошук і сортування виконує Api: `GET /api/orders?search=...&sort=id|total&desc=true|false`.
+
+## Архітектура (лабораторна 13)
+
+Напрямок залежностей — лише всередину до `Core`:
+
+```
+Core            ← нічого з наших проєктів не використовує (без EF Core, ASP.NET, Blazor)
+Infrastructure  → Core            (EF Core, SQLite, EfOrderStore, міграції, AddAppDb)
+Contracts       ← нічого          (спільні DTO контракту HTTP)
+Api             → Core, Infrastructure, Contracts
+Cli             → Core, Infrastructure (імпорт у БД)
+Web             → Contracts       (лише HTTP-контракт Api, без Infrastructure і Core)
+Core.Tests      → Core
+Api.Tests       → Api
+Infrastructure.Tests → Infrastructure
+```
+
+Перевірка фактичних посилань:
+```
+dotnet list src/Core/Core.csproj reference
+dotnet list src/Core/Core.csproj package
+dotnet list src/Web/Web.csproj reference
+```
+У `Core` немає пакетів `Microsoft.EntityFrameworkCore*`, `Microsoft.AspNetCore*`, `Scalar.AspNetCore`. Це також перевіряє тест `ArchitectureTests` у `Core.Tests`.
+
+Інверсія залежностей: `IOrderStore` і `IOrderStoreAsync` оголошено в `Core/Abstractions`, реалізації (`EfOrderStore`, `EfOrderStoreAsync`) — в `Infrastructure`. Склеює їх `AddAppDb` (`Infrastructure/PersistenceServiceExtensions.cs`) у точці входу `Api`.
+
+Формат помилок (ProblemDetails, RFC 9457): 400 — з полем `errors`, 404 — з `detail`, 409 — з `detail` від доменного винятку. Стиль JSON — camelCase.
+
+Стиль коду: `.editorconfig` у корені, спільні налаштування збірки в `Directory.Build.props`.
+Форматування і перевірка: `dotnet format --verify-no-changes` (код повернення не 0 — є порушення; виправити: `dotnet format`).

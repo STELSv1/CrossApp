@@ -1,6 +1,5 @@
 using Core;
 using Core.Domain;
-using Infrastructure;
 using Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +38,7 @@ public sealed class EfOrderStoreTests : IDisposable
     }
 
     [Fact] // шапка і рядки зберігаються; нове з'єднання бачить ті самі дані і суму
-    public void Add_ThenReadFromNewContext_KeepsLinesAndTotal() //додаткове 5
+    public void Add_ThenReadFromNewContext_KeepsLinesAndTotal()
     {
         new EfOrderStore(_db).Add(SampleOrder("ORD-T1"));
 

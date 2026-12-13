@@ -1,0 +1,120 @@
+@page "/orders"
+@rendermode InteractiveServer
+@inject OrdersApiClient Api
+@implements IDisposable
+
+<h1>Замовлення</h1>
+
+<div class="row g-2 mb-3">
+    <div class="col-md-6">
+        <input class="form-control" placeholder="Пошук за номером або клієнтом" @bind="search" />
+    </div>
+    <div class="col-md-3">
+        <select class="form-select" @bind="sort">
+            <option value="id">За номером</option>
+            <option value="total">За сумою</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <button class="btn btn-outline-secondary w-100" @onclick="ReloadAsync">Застосувати</button>
+    </div>
+</div>
+
+<a class="btn btn-primary mb-3" href="/orders/new">Додати замовлення</a>
+
+@if (error is not null)
+{
+    <div class="alert alert-danger">@error</div>
+}
+else if (items is null)
+{
+    <p><em>Завантаження…</em></p>
+}
+else if (items.Count == 0)
+{
+    <p>Записів ще немає.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr><th>Номер</th><th>Клієнт</th><th>Статус</th><th class="text-end">Сума</th><th></th></tr>
+        </thead>
+        <tbody>
+        @foreach (OrderDto order in items)
+        {
+            <tr>
+                <td>@order.Id</td>
+                <td>@order.CustomerId</td>
+                <td>@order.Status</td>
+                <td class="text-end">@order.Total.ToString("F2")</td>
+                <td class="text-end">
+                    @if (order.Status == "Draft")
+                    {
+                        <a class="btn btn-outline-primary btn-sm" href="@($"/orders/{order.Id}")">Редагувати</a>
+                    }
+                    @if (confirmId == order.Id)
+                    {
+                        <button class="btn btn-danger btn-sm" @onclick="() => DeleteAsync(order.Id)">Так, видалити</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => confirmId = null">Ні</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-outline-danger btn-sm" @onclick="() => confirmId = order.Id">Видалити</button>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<OrderDto>? items;
+    private string? error;
+    private string search = "";
+    private string sort = "id";
+    private string? confirmId;
+    private CancellationTokenSource? cts;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task ReloadAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        // Попередній запит скасовуємо: відповідь застарілого фільтра не має перезаписати свіжу.
+        cts?.Cancel();
+        cts?.Dispose();
+        cts = new CancellationTokenSource();
+        error = null;
+        try
+        {
+            items = await Api.ListAsync(search, sort, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Запит скасовано: сторінку закрили або з'явився новіший запит.
+        }
+        catch (HttpRequestException)
+        {
+            error = "Api недоступний. Перевірте, чи запущено src/Api (порт 5080).";
+        }
+    }
+
+    // Видалення без повного перезавантаження сторінки: список оновлюється на місці.
+    private async Task DeleteAsync(string id)
+    {
+        confirmId = null;
+        ApiResult result = await Api.DeleteAsync(id);
+        await LoadAsync();
+        if (!result.Ok)
+            error = result.Message;
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+    }
+}
