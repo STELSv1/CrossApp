@@ -18,3 +18,8 @@ publish/
 data-dev/
 *.tmp
 export-orders.json
+
+# Лабораторна 11: SQLite-база (відтворюється міграціями)
+*.db
+*.db-shm
+*.db-wal

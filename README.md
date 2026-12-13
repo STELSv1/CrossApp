@@ -183,3 +183,23 @@ curl -i -X POST http://localhost:5080/api/orders -H "Content-Type: application/j
 Повний цикл ручно — `src/Api/Api.http` (розширення REST Client у VS Code або Rider).
 
 Тести: `dotnet test tests/Api.Tests` (інтеграційні, через WebApplicationFactory).
+
+## Постійне сховище: EF Core + SQLite (лабораторна 11)
+
+Проєкти: `Core` (без EF Core) ← `Infrastructure` (EF Core, SQLite, `EfOrderStore`) ← `Api` (реєстрація в DI).
+
+Рядок підключення: `ConnectionStrings:AppDb` у `src/Api/appsettings.json` (`Data Source=data/app.db`).
+Файл бази відносно `src/Api`: `src\Api\data\app.db`. Файл у `.gitignore`, міграції — у Git (`src/Infrastructure/Migrations`).
+
+Команди міграцій (з кореня `CrossApp`):
+```
+dotnet tool install --global dotnet-ef --version "10.*"    # або: dotnet tool update --global dotnet-ef --version "10.*"
+dotnet ef --version
+dotnet ef migrations add InitialCreate --project src/Infrastructure --startup-project src/Api
+dotnet ef database update --project src/Infrastructure --startup-project src/Api
+dotnet ef migrations list --project src/Infrastructure --startup-project src/Api
+```
+Перегляд таблиць: `sqlite3 src/Api/data/app.db ".tables"` (або DB Browser for SQLite).
+
+Скинути БД: видалити `src\Api\data\app.db` і виконати `dotnet ef database update ...` знову.
+У Development при старті API застосовує міграції і заповнює порожню БД демонстраційними замовленнями.

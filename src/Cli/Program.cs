@@ -18,6 +18,7 @@ if (configError is not null)
 
 if (args.Contains("--show-config")) return AppSettings.Print();
 if (args.Contains("--export")) return await ExportMode.RunAsync(args);
+if (args.Contains("--import-db")) return await ImportDbMode.RunAsync(args);
 
 // Режими лаб 1–4 і 6
 if (args.Contains("--env")) return LegacyModes.RunEnvironmentReport(args.Contains("--json"));

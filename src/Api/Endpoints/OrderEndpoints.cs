@@ -7,16 +7,15 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Api.Endpoints;
 
-// Маршрути /api/orders. Сховище приходить через DI, назовні йдуть DTO, а не Order.
+// Маршрути /api/orders. Асинхронні обробники: сховище через DI, назовні йдуть DTO.
 public static class OrderEndpoints
 {
     public static void MapOrders(this WebApplication app)
     {
         RouteGroupBuilder group = app.MapGroup("/api/orders").WithTags("Orders");
 
-        // Додаткове завдання 1: пагінація ?page=1&pageSize=20
-        group.MapGet("/", Results<Ok<PagedResponse<OrderDto>>, ValidationProblem>
-            (IOrderStore store, int page = 1, int pageSize = 20) =>
+        group.MapGet("/", async Task<Results<Ok<PagedResponse<OrderDto>>, ValidationProblem>>
+            (IOrderStoreAsync store, int page = 1, int pageSize = 20, CancellationToken ct = default) =>
         {
             var errors = new Dictionary<string, string[]>();
             if (page < 1)
@@ -26,7 +25,7 @@ public static class OrderEndpoints
             if (errors.Count > 0)
                 return TypedResults.ValidationProblem(errors);
 
-            IReadOnlyList<Order> all = store.List();
+            IReadOnlyList<Order> all = await store.ListAsync(ct);
             List<OrderDto> items = all
                 .OrderBy(o => o.Id, StringComparer.Ordinal)
                 .Skip((page - 1) * pageSize)
@@ -37,50 +36,55 @@ public static class OrderEndpoints
             return TypedResults.Ok(new PagedResponse<OrderDto>(items, all.Count, page, pageSize));
         });
 
-        group.MapGet("/{id}", Results<Ok<OrderDto>, NotFound>
-            (string id, IOrderStore store) =>
-            store.GetById(id) is { } found
-                ? TypedResults.Ok(ToDto(found))
-                : TypedResults.NotFound());
+        group.MapGet("/{id}", async Task<Results<Ok<OrderDto>, NotFound>>
+            (string id, IOrderStoreAsync store, CancellationToken ct = default) =>
+        {
+            Order? found = await store.GetByIdAsync(id, ct);
+            if (found is null)
+                return TypedResults.NotFound();
+            return TypedResults.Ok(ToDto(found));
+        });
 
-        group.MapPost("/", Results<Created<OrderDto>, ValidationProblem>
-            (SaveOrderRequest request, IOrderStore store) =>
+        group.MapPost("/", async Task<Results<Created<OrderDto>, ValidationProblem>>
+            (SaveOrderRequest request, IOrderStoreAsync store, CancellationToken ct = default) =>
         {
             if (!request.TryValidate(out var errors))
                 return TypedResults.ValidationProblem(errors);
 
             string id = "ORD-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(4));
-            Order order = BuildOrder(id, request);   // правила сутності; порушення -> 400/409 через обробник
-            store.Add(order);
+            Order order = BuildOrder(id, request);
+            await store.AddAsync(order, ct);
             return TypedResults.Created($"/api/orders/{order.Id}", ToDto(order));
         })
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapPut("/{id}", Results<Ok<OrderDto>, NotFound, ValidationProblem>
-            (string id, SaveOrderRequest request, IOrderStore store) =>
+        group.MapPut("/{id}", async Task<Results<Ok<OrderDto>, NotFound, ValidationProblem>>
+            (string id, SaveOrderRequest request, IOrderStoreAsync store, CancellationToken ct = default) =>
         {
             if (!request.TryValidate(out var errors))
                 return TypedResults.ValidationProblem(errors);
 
-            Order? existing = store.GetById(id);
+            Order? existing = await store.GetByIdAsync(id, ct);
             if (existing is null)
                 return TypedResults.NotFound();
 
-            // Підтверджене замовлення не можна замінити: порушення правила стану -> 409.
             if (existing.Status != OrderStatus.Draft)
                 throw new DomainException($"Замовлення {id} має статус {existing.Status}, замінити його неможливо.");
 
             Order replacement = BuildOrder(id, request);
-            store.Update(replacement);
+            await store.UpdateAsync(replacement, ct);
             return TypedResults.Ok(ToDto(replacement));
         })
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapDelete("/{id}", Results<NoContent, NotFound>
-            (string id, IOrderStore store) =>
-            store.Remove(id)
-                ? TypedResults.NoContent()
-                : TypedResults.NotFound());
+        group.MapDelete("/{id}", async Task<Results<NoContent, NotFound>>
+            (string id, IOrderStoreAsync store, CancellationToken ct = default) =>
+        {
+            bool removed = await store.RemoveAsync(id, ct);
+            if (!removed)
+                return TypedResults.NotFound();
+            return TypedResults.NoContent();
+        });
 
         app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("System");
     }

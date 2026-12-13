@@ -1,4 +1,4 @@
-    namespace Api.Contracts;
+namespace Api.Contracts;
 
 public sealed record OrderLineRequest(string ProductId, string Name, decimal Price, int Quantity);
 
