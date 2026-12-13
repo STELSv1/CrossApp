@@ -1,34 +1,31 @@
+using System.Text.Json;
 using Api.Endpoints;
 using Api.Errors;
 using Core;
-using Core.Abstractions;
 using Core.Domain;
 using Infrastructure;
 using Infrastructure.Persistence;
-using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Єдиний стиль імен JSON (camelCase) для всіх відповідей API.
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+// Єдиний формат помилок: ProblemDetails (RFC 9457) для 400, 404, 409 і 500.
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
-// Рядок підключення з конфігурації. Відносний шлях — від каталогу застосунку, а не від поточного каталогу.
-string raw = builder.Configuration.GetConnectionString("AppDb") ?? "Data Source=data/app.db";
-var csb = new SqliteConnectionStringBuilder(raw);
-if (!Path.IsPathRooted(csb.DataSource))
-{
-    string full = Path.Combine(builder.Environment.ContentRootPath, csb.DataSource);
-    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-    csb.DataSource = full;
-}
+// CORS: лише для браузерних клієнтів з іншим origin (Blazor WebAssembly).
+string webOrigin = builder.Configuration["Cors:WebOrigin"] ?? "http://localhost:5090";
+builder.Services.AddCors(o => o.AddPolicy("web", p => p.WithOrigins(webOrigin)
+    .AllowAnyHeader().AllowAnyMethod()));
 
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlite(csb.ConnectionString));
-builder.Services.AddScoped<IOrderStore, EfOrderStore>();
-builder.Services.AddScoped<IOrderStoreAsync, EfOrderStoreAsync>();
+// Сховище і БД реєструє Infrastructure; Api лише викликає реєстрацію.
+builder.Services.AddAppDb(builder.Configuration.GetConnectionString("AppDb"), builder.Environment.ContentRootPath);
 
 var app = builder.Build();
 
@@ -50,6 +47,7 @@ using (var scope = app.Services.CreateScope())
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseCors("web");
 
 if (app.Environment.IsDevelopment())
 {

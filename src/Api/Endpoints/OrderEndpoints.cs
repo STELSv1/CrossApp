@@ -14,34 +14,53 @@ public static class OrderEndpoints
     {
         RouteGroupBuilder group = app.MapGroup("/api/orders").WithTags("Orders");
 
+        // Пошук, сортування і сторінки виконує сервер: ?search=&sort=id|total&desc=&page=&pageSize=
         group.MapGet("/", async Task<Results<Ok<PagedResponse<OrderDto>>, ValidationProblem>>
-            (IOrderStoreAsync store, int page = 1, int pageSize = 20, CancellationToken ct = default) =>
+            (IOrderStoreAsync store, int page = 1, int pageSize = 20, string? search = null,
+             string sort = "id", bool desc = false, CancellationToken ct = default) =>
         {
             var errors = new Dictionary<string, string[]>();
             if (page < 1)
                 errors[nameof(page)] = ["Сторінка має бути 1 або більше."];
             if (pageSize is < 1 or > 100)
                 errors[nameof(pageSize)] = ["Розмір сторінки має бути від 1 до 100."];
+            if (sort is not ("id" or "total"))
+                errors[nameof(sort)] = ["Сортування: id або total."];
             if (errors.Count > 0)
                 return TypedResults.ValidationProblem(errors);
 
             IReadOnlyList<Order> all = await store.ListAsync(ct);
-            List<OrderDto> items = all
-                .OrderBy(o => o.Id, StringComparer.Ordinal)
+
+            IEnumerable<Order> filtered = all;
+            if (!string.IsNullOrWhiteSpace(search))
+                filtered = filtered.Where(o =>
+                    o.Id.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                    o.CustomerId.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+            IEnumerable<Order> ordered = (sort, desc) switch
+            {
+                ("total", true) => filtered.OrderByDescending(o => o.Total),
+                ("total", false) => filtered.OrderBy(o => o.Total),
+                (_, true) => filtered.OrderByDescending(o => o.Id, StringComparer.Ordinal),
+                _ => filtered.OrderBy(o => o.Id, StringComparer.Ordinal)
+            };
+
+            List<Order> matched = ordered.ToList();
+            List<OrderDto> items = matched
                 .Skip((page - 1) * pageSize)
                 .Take(pageSize)
                 .Select(ToDto)
                 .ToList();
 
-            return TypedResults.Ok(new PagedResponse<OrderDto>(items, all.Count, page, pageSize));
+            return TypedResults.Ok(new PagedResponse<OrderDto>(items, matched.Count, page, pageSize));
         });
 
-        group.MapGet("/{id}", async Task<Results<Ok<OrderDto>, NotFound>>
+        group.MapGet("/{id}", async Task<Results<Ok<OrderDto>, ProblemHttpResult>>
             (string id, IOrderStoreAsync store, CancellationToken ct = default) =>
         {
             Order? found = await store.GetByIdAsync(id, ct);
             if (found is null)
-                return TypedResults.NotFound();
+                return NotFoundProblem(id);
             return TypedResults.Ok(ToDto(found));
         });
 
@@ -58,7 +77,7 @@ public static class OrderEndpoints
         })
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapPut("/{id}", async Task<Results<Ok<OrderDto>, NotFound, ValidationProblem>>
+        group.MapPut("/{id}", async Task<Results<Ok<OrderDto>, ProblemHttpResult, ValidationProblem>>
             (string id, SaveOrderRequest request, IOrderStoreAsync store, CancellationToken ct = default) =>
         {
             if (!request.TryValidate(out var errors))
@@ -66,7 +85,7 @@ public static class OrderEndpoints
 
             Order? existing = await store.GetByIdAsync(id, ct);
             if (existing is null)
-                return TypedResults.NotFound();
+                return NotFoundProblem(id);
 
             if (existing.Status != OrderStatus.Draft)
                 throw new DomainException($"Замовлення {id} має статус {existing.Status}, замінити його неможливо.");
@@ -77,17 +96,24 @@ public static class OrderEndpoints
         })
         .ProducesProblem(StatusCodes.Status409Conflict);
 
-        group.MapDelete("/{id}", async Task<Results<NoContent, NotFound>>
+        group.MapDelete("/{id}", async Task<Results<NoContent, ProblemHttpResult>>
             (string id, IOrderStoreAsync store, CancellationToken ct = default) =>
         {
             bool removed = await store.RemoveAsync(id, ct);
             if (!removed)
-                return TypedResults.NotFound();
+                return NotFoundProblem(id);
             return TypedResults.NoContent();
         });
 
         app.MapGet("/health", () => Results.Ok(new { status = "ok" })).WithTags("System");
     }
+
+    // Немає сутності: та сама структура ProblemDetails, що й для інших помилок.
+    private static ProblemHttpResult NotFoundProblem(string id) =>
+        TypedResults.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Замовлення не знайдено.",
+            detail: $"Id {id}");
 
     private static Order BuildOrder(string id, SaveOrderRequest request)
     {

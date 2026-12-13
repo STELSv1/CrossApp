@@ -1,10 +1,10 @@
+using System.Text.Json;
 using Cli;
 using Core;
 using Core.Abstractions;
 using Core.Domain;
 using Core.Reports;
 using Core.Services;
-using System.Text.Json;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -44,66 +44,66 @@ static int RunReport(string command, string[] args)
     switch (command)
     {
         case "report-top":
-        {
-            Console.WriteLine("Топ-5 клієнтів за виручкою (без скасованих):");
-            foreach (CustomerSummary c in ReportService.TopCustomers(items, 5))
-                Console.WriteLine($"  {c.CustomerId,-8} замовлень: {c.OrdersCount,3}  сума: {c.Total,12:F2}");
-            break;
-        }
+            {
+                Console.WriteLine("Топ-5 клієнтів за виручкою (без скасованих):");
+                foreach (CustomerSummary c in ReportService.TopCustomers(items, 5))
+                    Console.WriteLine($"  {c.CustomerId,-8} замовлень: {c.OrdersCount,3}  сума: {c.Total,12:F2}");
+                break;
+            }
         case "report-big":
-        {
-            Console.WriteLine("Замовлення дорожчі за 1000:");
-            foreach (OrderSummary o in ReportService.Expensive(items, 1000m))
-                Console.WriteLine($"  {o.OrderId,-10} {o.CustomerId,-8} {o.Status,-10} рядків: {o.Lines,2}  сума: {o.Total,12:F2}");
-            break;
-        }
+            {
+                Console.WriteLine("Замовлення дорожчі за 1000:");
+                foreach (OrderSummary o in ReportService.Expensive(items, 1000m))
+                    Console.WriteLine($"  {o.OrderId,-10} {o.CustomerId,-8} {o.Status,-10} рядків: {o.Lines,2}  сума: {o.Total,12:F2}");
+                break;
+            }
         case "report-groups":
-        {
-            Console.WriteLine("Групи за статусом:");
-            PrintGroups(ReportService.ByStatus(items));
-            break;
-        }
+            {
+                Console.WriteLine("Групи за статусом:");
+                PrintGroups(ReportService.ByStatus(items));
+                break;
+            }
         case "report-groups-q":
-        {
-            IReadOnlyList<GroupSummary> byMethod = ReportService.ByStatus(items);
-            IReadOnlyList<GroupSummary> byQuery = ReportService.ByStatusQuery(items);
-            Console.WriteLine("Групи за статусом (синтаксис запитів):");
-            PrintGroups(byQuery);
-            Console.WriteLine($"Збігається з методним синтаксисом: {byMethod.SequenceEqual(byQuery)}");
-            break;
-        }
+            {
+                IReadOnlyList<GroupSummary> byMethod = ReportService.ByStatus(items);
+                IReadOnlyList<GroupSummary> byQuery = ReportService.ByStatusQuery(items);
+                Console.WriteLine("Групи за статусом (синтаксис запитів):");
+                PrintGroups(byQuery);
+                Console.WriteLine($"Збігається з методним синтаксисом: {byMethod.SequenceEqual(byQuery)}");
+                break;
+            }
         case "report-sum":
-        {
-            OrderTotals t = ReportService.Totals(items);
-            Console.WriteLine($"  замовлень {t.Orders}, виручка {t.Revenue:F2}, середній чек {t.Average:F2}, макс {t.Max:F2}");
-            break;
-        }
+            {
+                OrderTotals t = ReportService.Totals(items);
+                Console.WriteLine($"  замовлень {t.Orders}, виручка {t.Revenue:F2}, середній чек {t.Average:F2}, макс {t.Max:F2}");
+                break;
+            }
         case "report-customers":
-        {
-            Console.WriteLine("Клієнти (GroupJoin з замовленнями):");
-            foreach (CustomerReport r in ReportService.CustomerRevenue(items, SampleData.Customers()))
-                Console.WriteLine($"  {r.CustomerId,-8} {r.Name,-18} замовлень: {r.Orders,3}  сума: {r.Revenue,12:F2}");
-            break;
-        }
+            {
+                Console.WriteLine("Клієнти (GroupJoin з замовленнями):");
+                foreach (CustomerReport r in ReportService.CustomerRevenue(items, SampleData.Customers()))
+                    Console.WriteLine($"  {r.CustomerId,-8} {r.Name,-18} замовлень: {r.Orders,3}  сума: {r.Revenue,12:F2}");
+                break;
+            }
         case "report-deferred":
-        {
-            var d = ReportService.DeferredDemo(items);
-            Console.WriteLine("Відкладене виконання:");
-            Console.WriteLine($"  до зміни джерела: {d.Before}");
-            Console.WriteLine($"  після зміни джерела: {d.After}");
-            Console.WriteLine($"  у знімку (ToList): {d.Snapshot}");
-            Console.WriteLine($"  після очищення джерела запит знову дає: {d.AfterClear}");
-            break;
-        }
+            {
+                var d = ReportService.DeferredDemo(items);
+                Console.WriteLine("Відкладене виконання:");
+                Console.WriteLine($"  до зміни джерела: {d.Before}");
+                Console.WriteLine($"  після зміни джерела: {d.After}");
+                Console.WriteLine($"  у знімку (ToList): {d.Snapshot}");
+                Console.WriteLine($"  після очищення джерела запит знову дає: {d.AfterClear}");
+                break;
+            }
         case "report-bench":
-        {
-            var b = ReportBenchmark.Run(100_000);
-            Console.WriteLine("Порівняння на 100 000 записах:");
-            Console.WriteLine($"  з ToList посередині: {b.WithMidList.TotalMilliseconds,8:F1} мс");
-            Console.WriteLine($"  без проміжного ToList: {b.WithoutMidList.TotalMilliseconds,8:F1} мс");
-            Console.WriteLine($"  результати однакові: {b.SameResult}");
-            break;
-        }
+            {
+                var b = ReportBenchmark.Run(100_000);
+                Console.WriteLine("Порівняння на 100 000 записах:");
+                Console.WriteLine($"  з ToList посередині: {b.WithMidList.TotalMilliseconds,8:F1} мс");
+                Console.WriteLine($"  без проміжного ToList: {b.WithoutMidList.TotalMilliseconds,8:F1} мс");
+                Console.WriteLine($"  результати однакові: {b.SameResult}");
+                break;
+            }
         default:
             Console.WriteLine("report-top | report-big | report-groups | report-groups-q | report-sum | report-customers | report-deferred | report-bench");
             return 1;
